@@ -35,7 +35,8 @@ CLI_BINARY="$APP_HELPERS/openusage"
 INFO_PLIST="$APP_CONTENTS/Info.plist"
 
 BASE_TAG="$(git -C "$ROOT_DIR" describe --tags --abbrev=0 2>/dev/null || echo v0.0.0)"
-APP_VERSION="${FORK_VERSION:-${BASE_TAG}-fork.1}"
+# CFBundleShortVersionString carries no leading "v", so the tag's is dropped.
+APP_VERSION="${FORK_VERSION:-${BASE_TAG#v}-fork.1}"
 APP_BUILD="$(git -C "$ROOT_DIR" rev-list --count HEAD 2>/dev/null || echo 1)"
 
 echo "==> swift build (release)"
