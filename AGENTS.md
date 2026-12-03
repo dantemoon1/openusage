@@ -1,8 +1,8 @@
 # AGENTS.md
 
 OpenUsage is a SwiftPM-based macOS menu-bar app that shows the usage limits of the AI coding accounts a
-user adds within the app (Claude, Codex, Cursor, Amp, Copilot, Devin, Grok, Muse Code, Ollama,
-OpenCode, OpenRouter, Z.ai).
+user adds within the app (Claude, Codex, Cursor, Amp, Antigravity, Copilot, Devin, Grok, Muse Code,
+Ollama, OpenCode, OpenRouter, Z.ai).
 
 This file documents the engineering conventions for the project. Read it before contributing.
 
@@ -33,7 +33,8 @@ on `gh-pages`). Cut releases with the release-swift skill.
 - Never leave a release in Draft, and never ship blank notes: the release-swift skill generates the
   changelog and verifies the published release after every cut.
 - The appcast URL and the Sparkle public key in `script/release.sh` identify the app to every installed
-  copy. Never change them.
+  copy. Never change them. This fork is the exception: its builds ship no feed at all, so an upstream
+  release can never replace a patched build (see `docs/fork.md`).
 
 ## Architecture
 
@@ -43,7 +44,8 @@ on `gh-pages`). Cut releases with the release-swift skill.
   Keychain service.
 - Users initiate all provider sign-ins from the popover's Accounts screen. Never discover credentials
   or accounts from other tools, and never read their files, Keychain items, SQLite databases, or
-  environment variables.
+  environment variables. The one exception is a provider that publishes an official read-only quota
+  subcommand: run that command and map its output, never its credentials (see `docs/adding-a-provider.md`).
 - Each account has one provider runtime. The runtime calls the provider API and maps its response to
   dashboard metrics. Do not add log scanning, spend estimates, or external pricing; the one exception
   is ChatGPT's credits, priced at 4¢ each in `CodexUsageMapper`.

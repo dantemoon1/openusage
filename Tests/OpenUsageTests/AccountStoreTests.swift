@@ -83,7 +83,7 @@ final class AccountStoreTests: XCTestCase {
         XCTAssertEqual(AccountStore(defaults: defaults, vault: InMemoryCredentialVault()).accounts.map(\.label), ["Renamed"])
     }
 
-    func testRemovingAHubRemovesItsHiddenAntigravityAccountsOnly() throws {
+    func testRemovingAHubRemovesItsAntigravityAccountsAndKeepsADirectOne() throws {
         let hub = CLIProxyHub(url: URL(string: "http://mini.local:8317")!)
         let onHubID = UUID(uuidString: "A6A6A6A6-0000-4000-8000-000000000001")!
         let directID = UUID(uuidString: "A6A6A6A6-0000-4000-8000-000000000002")!
@@ -103,10 +103,44 @@ final class AccountStoreTests: XCTestCase {
 
         store.removeHub(hub.id)
 
-        XCTAssertEqual(store.accounts.map(\.kind), [.claude])
+        XCTAssertEqual(store.accounts.map(\.kind), [.claude, .antigravity])
         XCTAssertNil(try vault.load(onHubID))
         XCTAssertEqual(try vault.load(directID), signIn)
         let stored = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(defaults.data(forKey: AccountStore.storageKey))) as? [[String: Any]])
         XCTAssertEqual(stored.map { $0["id"] as? String }, [StoredAccountList.claude.id.uuidString, directID.uuidString])
+    }
+
+    /// An Antigravity account a build with the removed sign-in flow stored comes back with its own id, name
+    /// and place, so reconnecting it keeps everything the dashboard shows about it.
+    func testAStoredAntigravityAccountKeepsItsIdNameAndPlace() throws {
+        let defaults = isolatedDefaults()
+        let antigravityID = UUID(uuidString: "27C98822-D17A-4014-882D-B1FC49FEAE0A")!
+        defaults.set(Data(("""
+        [{"id":"\(StoredAccountList.claude.id.uuidString)","kind":"claude","label":"Work","addedAt":0},
+        {"id":"\(antigravityID.uuidString)","kind":"antigravity","label":"dante142@gmail.com","addedAt":1}]
+        """).utf8), forKey: AccountStore.storageKey)
+        let vault = InMemoryCredentialVault()
+        try vault.save(.oauth(OAuthTokens(accessToken: "google-access", refreshToken: "google-refresh")), for: antigravityID)
+
+        let store = AccountStore(defaults: defaults, vault: vault)
+
+        XCTAssertEqual(store.accounts.map(\.kind), [.claude, .antigravity])
+        XCTAssertEqual(store.accounts.map(\.label), ["Work", "dante142@gmail.com"])
+        XCTAssertEqual(store.accounts.last?.id, antigravityID)
+        XCTAssertEqual(store.accounts.last?.cardID, "antigravity@27c98822")
+        XCTAssertEqual(store.accounts.last?.authMethod, .cli, "a stored Google sign-in is never treated as a CLI connection")
+        XCTAssertEqual(try vault.load(antigravityID), .oauth(OAuthTokens(accessToken: "google-access", refreshToken: "google-refresh")),
+                       "the stored item is left exactly as it was")
+    }
+
+    /// Connecting an account to the CLI stores a marker, and a second one would read the same CLI account.
+    func testOnlyOneAccountCanBeConnectedToTheCLI() throws {
+        let defaults = isolatedDefaults()
+        let store = AccountStore(defaults: defaults, vault: InMemoryCredentialVault())
+        store.add(kind: .antigravity, label: "Antigravity", credential: .cli)
+
+        XCTAssertThrowsError(try store.checkForDuplicate(.cli, kind: .antigravity, organization: nil)) { error in
+            XCTAssertEqual((error as? ProviderError)?.localizedDescription.contains("already added"), true)
+        }
     }
 }

@@ -277,6 +277,7 @@ enum ProviderLoginCatalog {
         case .codex: CodexLogin()
         case .cursor: CursorLogin()
         case .amp: AmpLogin()
+        case .antigravity: AntigravityCLILogin()
         case .copilot: CopilotLogin(domain: domain)
         case .devin: DevinLogin()
         case .grok: GrokLogin()

@@ -16,6 +16,7 @@ How each provider signs in and what its card shows.
 | ChatGPT | Browser (OpenAI OAuth), with a device-code fallback | Session, Weekly, Spark, Spark Weekly, Extra Usage, Credit Limit, Limit Resets, Today, Yesterday, Last 30 Days |
 | Cursor | Browser (cursor.com) | Total Usage, Cursor Models, Other Models, Extra Usage, Grok Bot, Requests, Credits, Today, Yesterday, Last 30 Days |
 | Amp | Device code (Amp) | Agent Usage, Orb Hours, Amp Free, Credits |
+| Antigravity | The Antigravity CLI (`agy`), already signed in | Gemini 5h, Gemini, Claude 5h, Claude |
 | Copilot | Device code (GitHub or GHE.com) | Credits, Extra Usage, Chat, Completions |
 | Copilot organization | Organization and token | Org Credits, Org Spend |
 | Devin | Browser (devin.ai) | Daily, Weekly, Extra Usage |
@@ -37,6 +38,7 @@ did, except Claude's: it asks for today's scopes and falls back to the old ones 
 | ChatGPT | `openid profile email offline_access` | Plain OpenID Connect. The email names the account. |
 | Cursor | none | Cursor's sign-in returns a dashboard session with no scopes. |
 | Amp | none | The same device sign-in the Amp CLI uses. The token lasts five minutes, so OpenUsage renews it before each read. |
+| Antigravity | none | OpenUsage stores no Antigravity sign-in at all. It runs the official CLI's read-only `agy usage --json`; the CLI uses its own sign-in. |
 | Copilot | `read:user` (ignored by GitHub) | GitHub ignores the scopes a GitHub App asks for, so OpenUsage cannot narrow the token. It reads only your login and your quota with it. |
 | Copilot organization | none; you create the token | A fine-grained personal access token with Organization permissions, Administration, Read-only, from an organization owner or billing manager. |
 | Devin | none | The same sign-in the Devin CLI uses, so the session token it returns can do what the CLI can. OpenUsage only reads your quota with it. |
@@ -124,6 +126,25 @@ How the history is read:
   - **Credits**: your individual credits, even at `$0 left`.
 - Each row shows only when Amp reports it. Agent Usage and Orb Hours reset at the end of the billing
   period Amp reports. Amp gives no time for the daily Amp Free reset, so that row has none.
+
+## Antigravity
+
+- OpenUsage does not sign in to Antigravity. Install [Antigravity CLI](https://github.com/google-antigravity/antigravity-cli)
+  1.5.22 or newer, sign in with `agy`, then choose **Antigravity** in **Add Account** and click
+  **Connect**. The account keeps a marker instead of a credential.
+- Every read runs `agy usage --json`, the official read-only quota subcommand, and shows what it
+  prints. OpenUsage never calls an Antigravity endpoint, never handles an Antigravity token, and never
+  starts a model.
+- The card shows four rows: **Gemini 5h** and **Gemini** for the Gemini pool, **Claude 5h** and
+  **Claude** for the shared Claude and GPT pool. Each pool is metered apart, so an exhausted Gemini
+  window leaves the Claude rows alone.
+- A window that has not started reports no reset date and reads as not started. A window with no quota
+  to report has no row.
+- One Mac has one `agy` sign-in, so only one Antigravity account can be connected.
+- A read runs at most every 5 minutes on its own; **⌘R** reads again at once. One read runs at a time,
+  so a second refresh waits for the first.
+- An account left behind by an older build asks to be reconnected on its page. OpenUsage never treats
+  an old stored sign-in as the CLI's account.
 
 ## Copilot
 
@@ -231,6 +252,9 @@ A warning icon next to an account means the last refresh failed, or the provider
 report. The account's right-click menu starts with the reason.
 
 - **Sign-in expired.** Use **Sign In Again…** on the account's page.
+- **Antigravity CLI missing, too old, or signed out.** The message says which. Install or update
+  `agy`, or sign in with it, then refresh. **Reconnect…** on the account's page connects an account
+  that has none.
 - **Rejected the API key.** Use **Replace API Key…** on the account's page.
 - **Rate limited** and HTTP errors clear on a later refresh. See [Refreshing](refreshing.md).
 - Accounts from a CLIProxyAPI hub have their own messages. See

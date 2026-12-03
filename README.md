@@ -31,6 +31,7 @@ The app updates itself with signed, notarized [Sparkle](docs/updates.md) updates
 - **[ChatGPT](docs/providers.md#chatgpt)**: session, weekly, Spark, extra usage, credit limit, rate-limit resets, daily tokens
 - **[Cursor](docs/providers.md#cursor)**: total usage, model usage, extra usage, requests, credits, daily spend and tokens
 - **[Amp](docs/providers.md#amp)**: agent usage, orb hours, Amp Free, credits
+- **[Antigravity](docs/providers.md#antigravity)**: Gemini and Claude/GPT 5-hour and weekly quotas, read through the official Antigravity CLI
 - **[Copilot](docs/providers.md#copilot)**: credits, extra usage, chat, completions, organization billing, GitHub Enterprise on GHE.com
 - **[Devin](docs/providers.md#devin)**: daily and weekly quota, extra usage
 - **[Grok](docs/providers.md#grok)**: weekly limit, extra usage
@@ -43,7 +44,9 @@ The app updates itself with signed, notarized [Sparkle](docs/updates.md) updates
   a [CLIProxyAPI](https://github.com/router-for-me/CLIProxyAPI) server
 
 Add your accounts from the app's Accounts screen. OpenUsage never reads other tools' credentials,
-files, or logs. See [Accounts](docs/accounts.md). Coming from 0.7.x? See
+files, or logs. The one exception is Antigravity: OpenUsage runs the official Antigravity CLI's read-only
+`agy usage --json` and shows what it prints, and the CLI keeps its own sign-in. See
+[Accounts](docs/accounts.md). Coming from 0.7.x? See
 [Upgrading from 0.7.x](docs/settings.md#upgrading-from-07x).
 
 ## Features

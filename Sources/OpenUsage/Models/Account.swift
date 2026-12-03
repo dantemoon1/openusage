@@ -5,6 +5,9 @@ enum ProviderAuthMethod: Sendable, Hashable {
     case oauth
     case apiKey(keyPage: URL)
     case organizationToken
+    /// The account has no sign-in of its own: the official provider CLI reads usage with the sign-in it
+    /// already holds. OpenUsage stores no secret for such an account.
+    case cli
 }
 
 enum ProviderKind: String, Codable, CaseIterable, Sendable {
@@ -12,6 +15,7 @@ enum ProviderKind: String, Codable, CaseIterable, Sendable {
     case codex
     case cursor
     case amp
+    case antigravity
     case copilot
     case devin
     case grok
@@ -27,6 +31,7 @@ enum ProviderKind: String, Codable, CaseIterable, Sendable {
         case .codex: "ChatGPT"
         case .cursor: "Cursor"
         case .amp: "Amp"
+        case .antigravity: "Antigravity"
         case .copilot: "Copilot"
         case .devin: "Devin"
         case .grok: "Grok"
@@ -47,6 +52,7 @@ enum ProviderKind: String, Codable, CaseIterable, Sendable {
         case .cursor: [.init(label: "Status Page", url: URL(string: "https://status.cursor.com/")!),
                        .init(label: "Usage Dashboard", url: URL(string: "https://www.cursor.com/dashboard")!)]
         case .amp: [.init(label: "Usage Dashboard", url: URL(string: "https://ampcode.com/settings")!)]
+        case .antigravity: [.init(label: "Terms of Service", url: URL(string: "https://antigravity.google/terms")!)]
         case .copilot: [.init(label: "Status Page", url: URL(string: "https://www.githubstatus.com/")!),
                         .init(label: "Usage Dashboard", url: URL(string: "https://github.com/settings/billing")!)]
         case .devin: [.init(label: "Usage Dashboard", url: URL(string: "https://app.devin.ai/settings/plans")!)]
@@ -68,6 +74,7 @@ enum ProviderKind: String, Codable, CaseIterable, Sendable {
         switch self {
         case .claude, .codex, .cursor, .amp, .devin, .grok, .muse, .opencodeGo: [.oauth]
         case .copilot: [.oauth, .organizationToken]
+        case .antigravity: [.cli]
         case .ollama: [.apiKey(keyPage: URL(string: "https://ollama.com/settings/keys")!)]
         case .openrouter: [.apiKey(keyPage: URL(string: "https://openrouter.ai/settings/management-keys")!)]
         case .zai: [.apiKey(keyPage: URL(string: "https://z.ai/manage-apikey/apikey-list")!)]
@@ -131,6 +138,9 @@ struct OAuthTokens: Codable, Sendable, Equatable {
 enum AccountCredential: Codable, Sendable, Equatable {
     case oauth(OAuthTokens)
     case apiKey(String)
+    /// A marker, not a secret: the account reads usage through the official provider CLI, which keeps its
+    /// own sign-in. One machine has one such CLI account, so its identity is a constant.
+    case cli
 
     var identity: String? {
         switch self {
@@ -138,6 +148,8 @@ enum AccountCredential: Codable, Sendable, Equatable {
             tokens.extras[OAuthTokens.identityKey]
         case .apiKey(let key):
             "key:" + SHA256.hash(data: Data(key.utf8)).map { String(format: "%02x", $0) }.joined()
+        case .cli:
+            "cli"
         }
     }
 }

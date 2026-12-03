@@ -17,6 +17,11 @@ OpenUsage refreshes every account every 5 minutes. There is no setting for the i
 
 A wait a provider asked for (HTTP 429) holds even for ⌘R. Accounts fetch in parallel.
 
+An [Antigravity](providers.md#antigravity) read runs the Antigravity CLI as a child process: at most
+one runs at a time, each is stopped after 30 seconds, and a refresh that arrives while one is running
+waits for it instead of starting a second. Automatic reads are never more often than the 5-minute
+interval above.
+
 ## Caching
 
 Usage is read on every refresh. These reads happen at most once an hour, and on ⌘R:

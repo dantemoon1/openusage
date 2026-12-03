@@ -26,8 +26,9 @@ struct AccountDetailView: View {
                     if let problem {
                         ProblemCard(message: problem)
                     }
-                    if container.accounts.account(cardID: providerID)?.authMethod == .oauth, problem != nil || signsInWithKey {
-                        signInAgainRow
+                    if let method = container.accounts.account(cardID: providerID)?.authMethod,
+                       method == .oauth || method == .cli, problem != nil || signsInWithKey {
+                        signInAgainRow(title: method == .cli ? "Reconnect…" : "Sign In Again…")
                     }
                     metricsCard
                     if let domain = provider.domain {
@@ -113,7 +114,7 @@ struct AccountDetailView: View {
         switch account.authMethod {
         case .apiKey: "API Key"
         case .organizationToken: "Token"
-        case .oauth: nil
+        case .oauth, .cli: nil
         }
     }
 
@@ -133,12 +134,12 @@ struct AccountDetailView: View {
         .cardSurface()
     }
 
-    private var signInAgainRow: some View {
+    private func signInAgainRow(title: String) -> some View {
         Button {
             popover.signingInAgainProviderID = providerID
             popover.isAddingAccount = true
         } label: {
-            Text("Sign In Again…")
+            Text(title)
                 .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 12)

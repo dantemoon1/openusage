@@ -7,6 +7,7 @@ final class AccountProviderRuntime: ProviderRuntime {
     private(set) var vault: any CredentialVault
     let http: any HTTPClient
     let now: () -> Date
+    let antigravity: any AntigravityUsageReading
     var planRead = SecondaryRead<String>()
     var planBodyRead = SecondaryRead<Data>()
     var codexResetCreditsRead = SecondaryRead<HTTPResponse>()
@@ -37,18 +38,26 @@ final class AccountProviderRuntime: ProviderRuntime {
     private var credentialLoad: (task: Task<AccountCredential?, Error>, writes: Int)?
     private var credentialWrites = 0
 
+    /// An Antigravity account has no sign-in of its own: the official CLI holds it, so nothing about
+    /// that account is read from a stored credential.
+    static let antigravityReconnectNeeded = ProviderError.unavailable(
+        "This Antigravity account isn’t connected to the Antigravity CLI yet. Choose Reconnect on its page."
+    )
+
     init(
         account: Account,
         vault: any CredentialVault,
         http: any HTTPClient = URLSessionHTTPClient(),
         now: @escaping () -> Date = Date.init,
-        claudeSessions: ClaudeSessions = ClaudeSessions()
+        claudeSessions: ClaudeSessions = ClaudeSessions(),
+        antigravity: any AntigravityUsageReading = AntigravityUsageClient()
     ) {
         self.account = account
         claude = ClaudeAccountState(sessions: claudeSessions)
         self.vault = vault
         self.http = http
         self.now = now
+        self.antigravity = antigravity
         provider = Self.provider(for: account)
     }
 
@@ -90,7 +99,7 @@ final class AccountProviderRuntime: ProviderRuntime {
             items = expiries.map { ResetItem(kind: .full, expiresAt: $0, claim: .codexCredit($0)) }
         case .zai:
             items = ZAIResetsMapper.items(unexpiredZAIResets ?? [])
-        case .cursor, .amp, .copilot, .devin, .grok, .muse, .ollama, .opencodeGo, .openrouter:
+        case .cursor, .amp, .antigravity, .copilot, .devin, .grok, .muse, .ollama, .opencodeGo, .openrouter:
             return nil
         }
         return ResetClaimService(accountID: account.cardID, items: items, claimReset: { [self] claim, requestID in
@@ -106,16 +115,26 @@ final class AccountProviderRuntime: ProviderRuntime {
         switch account.kind {
         case .claude: restoreClaude(snapshot)
         case .muse: museLastKnown = snapshot.lines
-        case .codex, .cursor, .amp, .copilot, .devin, .grok, .ollama, .opencodeGo, .openrouter, .zai: break
+        case .codex, .cursor, .amp, .antigravity, .copilot, .devin, .grok, .ollama, .opencodeGo, .openrouter, .zai: break
         }
     }
 
     func refresh() async -> Result<ProviderSnapshot, RefreshFailure> {
         do {
+            if account.kind == .antigravity { return .success(try await readAntigravitySnapshot()) }
             return .success(try await readSnapshot(using: loadCredential()))
         } catch {
             return .failure(RefreshFailure(error: error))
         }
+    }
+
+    /// Reads an Antigravity account only once the user connected it to the official CLI. A stored account
+    /// from the removed sign-in flow is never guessed at: it asks for a reconnection instead. The stored
+    /// item is checked for its marker alone; nothing else about it is read, used, or logged.
+    private func readAntigravitySnapshot() async throws -> ProviderSnapshot {
+        let stored = try? await loadOffMainActor { [vault, account] in try vault.load(account.id) }
+        guard case .cli? = stored else { throw Self.antigravityReconnectNeeded }
+        return snapshot(of: try await antigravity.read())
     }
 
     func loadCredential() async throws -> AccountCredential {
@@ -144,6 +163,7 @@ final class AccountProviderRuntime: ProviderRuntime {
         case .oauth: .signInExpired(account.kind)
         case .apiKey: .keyRejected("\(account.kind.displayName) rejected the API key.")
         case .organizationToken: .keyRejected("GitHub rejected the token.")
+        case .cli: Self.antigravityReconnectNeeded
         }
     }
 
@@ -154,6 +174,7 @@ final class AccountProviderRuntime: ProviderRuntime {
             case .codex: try await refreshCodex(credential)
             case .cursor: try await refreshCursor(credential)
             case .amp: try await refreshAmp(credential)
+            case .antigravity: try await antigravity.read()
             case .copilot: try await refreshCopilot(credential)
             case .devin: try await refreshDevin(credential)
             case .grok: try await refreshGrok(credential)
@@ -427,7 +448,10 @@ final class AccountProviderRuntime: ProviderRuntime {
 
     @discardableResult
     func readSnapshot(using credential: AccountCredential) async throws -> ProviderSnapshot {
-        let usage = try await refresh(credential)
+        snapshot(of: try await refresh(credential))
+    }
+
+    private func snapshot(of usage: ProviderUsage) -> ProviderSnapshot {
         var snapshot = ProviderSnapshot(provider: provider, plan: usage.plan, lines: usage.lines, notice: usage.notice)
         snapshot.lineTitles = usage.lineTitles.isEmpty ? nil : usage.lineTitles
         if account.kind == .claude { snapshot.resetGrants = claudeResetGrants(claude.session) }

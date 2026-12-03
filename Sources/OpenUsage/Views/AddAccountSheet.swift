@@ -20,6 +20,7 @@ struct AddAccountSheet: View {
                 case .oauth: BrowserSignInStep(flow: flow, provider: provider, cancel: { flow.isSigningInAgain ? dismiss() : flow.back() })
                 case .apiKey(let keyPage): APIKeyStep(flow: flow, provider: provider, keyPage: keyPage, cancel: { flow.back() })
                 case .organizationToken: OrganizationTokenStep(flow: flow, provider: provider, cancel: { flow.back() })
+                case .cli: CLIConnectStep(flow: flow, provider: provider, cancel: { flow.isSigningInAgain ? dismiss() : flow.back() })
                 }
             } else {
                 ProviderChoiceStep(flow: flow, cancel: { dismiss() })
@@ -274,6 +275,49 @@ private struct APIKeyStep: View {
         SheetButtons(
             secondary: SheetAction(title: "Cancel", shortcut: .cancelAction, action: cancel),
             primary: SheetAction(title: "Add Account", isDisabled: !flow.canAddKey) { flow.addKey() }
+        )
+        .padding(.bottom, 20)
+    }
+}
+
+/// A provider whose usage the official CLI reads: there is no key to paste and no browser to open, so
+/// the step explains what the read does and waits for the user to ask for it.
+private struct CLIConnectStep: View {
+    @Bindable var flow: AddAccountFlow
+    let provider: ProviderKind
+    let cancel: () -> Void
+
+    var body: some View {
+        SheetHeader(
+            provider: provider,
+            title: flow.isSigningInAgain ? "Reconnect \(provider.displayName)" : "Connect \(provider.displayName)",
+            message: "OpenUsage reads your quota by running the official \(provider.displayName) CLI, which keeps its own sign-in. Install version 1.5.22 or newer and sign in with agy first."
+        )
+        Form {
+            Section {
+                if !flow.isSigningInAgain {
+                    TextField("Name", text: $flow.accountName, prompt: Text(provider.displayName))
+                        .onSubmit { flow.signIn() }
+                        .disabled(flow.isWorking)
+                }
+            } footer: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("OpenUsage stores no \(provider.displayName) sign-in of its own.")
+                        .foregroundStyle(.secondary)
+                    if let errorMessage = flow.errorMessage {
+                        ErrorText(errorMessage)
+                    }
+                }
+                .font(.footnote)
+            }
+        }
+        .inlineGroupedForm()
+        SheetButtons(
+            secondary: SheetAction(title: "Cancel", shortcut: .cancelAction, action: cancel),
+            primary: SheetAction(
+                title: flow.isSigningInAgain ? "Reconnect" : "Connect",
+                isDisabled: flow.isWorking
+            ) { flow.signIn() }
         )
         .padding(.bottom, 20)
     }

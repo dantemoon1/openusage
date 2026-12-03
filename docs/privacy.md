@@ -4,12 +4,19 @@ OpenUsage reads nothing that belongs to other tools: no other app's Keychain ite
 databases, or environment variables. It holds only the credentials you add in the app, and it calls
 only the provider APIs those accounts need.
 
+The one exception is Antigravity. For an Antigravity account OpenUsage runs the official Antigravity
+CLI (`agy usage --json`) as a child process and reads what it prints. That CLI reads its own sign-in
+and talks to Google itself; OpenUsage never reads that sign-in, that CLI's files, or its Keychain
+items, and it stores no Antigravity credential. Nothing the CLI prints is written to disk or logged.
+
 ## Credentials stored on this Mac
 
 - OAuth tokens and API keys live in the app's own Keychain service
   (`com.robinebers.openusage.accounts`), one item per account. Removing an account deletes its item.
 - A [CLIProxyAPI hub](cliproxyapi.md)'s management key lives in `com.robinebers.openusage.cliproxy-hubs`
   and is deleted with the hub. Hub accounts hold no token.
+- An Antigravity account has no Keychain secret: its item holds a marker, and the sign-in belongs to the
+  Antigravity CLI.
 - Account names, the layout, settings, and the last fetched usage live in the app's preferences.
 - Provider responses are never written to disk. Nothing syncs to iCloud.
 - The [`openusage` command](cli.md) reads only that last fetched usage. It makes no network request

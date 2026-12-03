@@ -4,6 +4,12 @@ A provider is a `ProviderKind` case, a sign-in, a usage client, and a mapper. Ev
 must come from the provider's API. Never read another tool's credentials, files, or logs, and never
 compute spend from logs or pricing.
 
+The one sanctioned exception is a provider that publishes an official, read-only CLI subcommand for
+its own quota. Run that command as a child process and map what it prints; never read the CLI's
+credentials, files or Keychain items, never call the provider's internal endpoints, and never send a
+prompt to get usage. Antigravity is the only such provider: see
+`Sources/OpenUsage/Providers/Antigravity/`.
+
 ## 1. Declare the kind
 
 - Add a `ProviderKind` case in `Sources/OpenUsage/Models/Account.swift` with its `displayName`,
@@ -13,6 +19,9 @@ compute spend from logs or pricing.
 ## 2. Add the sign-in
 
 - API key: `APIKeyLogin` covers it.
+- An official CLI that already holds the sign-in: add `ProviderAuthMethod.cli`, a `ProviderLogin` that
+  proves itself with one read and returns `.cli`, and a step view that explains the read and waits for
+  the user to ask for it. The account stores a marker, not a secret.
 - Browser OAuth: add a `ProviderLogin` in `Services/BrowserProviderLogins.swift`. Send
   `UUID().uuidString` as the `state`, never the PKCE verifier.
 - Device code: add it in `Services/DeviceProviderLogins.swift` with `DeviceCodePoller`.
@@ -25,7 +34,9 @@ Create `Sources/OpenUsage/Providers/<Name>/` with:
 
 - `<Name>UsageClient`: HTTP calls through the injected `HTTPClient`, which applies the user's
   [proxy](proxy.md). Throw a `ProviderError`; `ProviderError.requireSuccess` handles non-2xx
-  responses. Never log a credential or a response body.
+  responses. Never log a credential or a response body. A CLI-backed provider runs its command through
+  an injected `AntigravityCommandRunner`-style protocol instead, so tests never spawn a process, and
+  bounds the run by time, output size and cancellation.
 - `<Name>UsageMapper`: a pure function from the response to `ProviderUsage`. Validate the response
   here.
 

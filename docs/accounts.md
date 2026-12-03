@@ -16,6 +16,7 @@ on the dashboard.
 | Browser | Claude, ChatGPT, Cursor, Devin | Sign in in the browser that opens. If it shows a code, paste it and click **Continue**. |
 | Device code | Amp, Copilot, Grok, Muse Code, OpenCode | Copy the code, click **Open Browser**, and enter it if the page doesn't fill it in. |
 | API key | Ollama, OpenRouter, Z.ai | Create a key on the linked page, paste it, and click **Add Account**. |
+| Local CLI | Antigravity | Install the Antigravity CLI 1.5.22 or newer and sign in with `agy`, then click **Connect**. |
 | Organization billing | Copilot | Enter the organization and a token from an owner or billing manager, and click **Add Account**. |
 
 If a sign-in fails, click **Try Again**.
@@ -52,14 +53,16 @@ it. If the provider refuses it, the old key stays. Copilot organization accounts
 **Remove Account…** at the bottom of the account's page deletes its sign-in from this Mac. For an
 account from a CLIProxyAPI hub, remove the login on the hub or remove the whole hub.
 
-OpenUsage no longer supports Antigravity. Antigravity accounts no longer show, but their sign-ins
-stay on this Mac.
+An Antigravity account stores no sign-in of its own: **Remove Account…** deletes only its marker, and
+the Antigravity CLI's own sign-in stays where it is.
 
 ## Where things are stored
 
 Account names and the dashboard layout live in the app's preferences. Tokens and keys live in the
 app's own Keychain services. OpenUsage never reads other tools' credentials, files, Keychain items,
-databases, or environment variables.
+databases, or environment variables. The one exception is Antigravity: OpenUsage runs the official
+Antigravity CLI as a child process and reads only what it prints. It never reads that CLI's sign-in,
+its files, or its Keychain items.
 
 ## Sign in again
 
