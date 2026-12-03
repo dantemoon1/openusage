@@ -40,7 +40,7 @@ done
   echo "version: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
   echo "build: $(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$APP/Contents/Info.plist")"
   echo "signature:"
-  /usr/bin/codesign -dv "$APP" 2>&1 | sed -n 's/^\(Authority\|TeamIdentifier\|Identifier\)=/  \1=/p'
+  /usr/bin/codesign -dv "$APP" 2>&1 | grep -E '^(Authority|TeamIdentifier|Identifier)=' | sed 's/^/  /'
   echo "update feed: $(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' "$APP/Contents/Info.plist" 2>/dev/null || echo none)"
   echo "keychain items: NOT copied, NOT read, NOT exported"
   echo "restore: script/fork/rollback.sh $DEST"
