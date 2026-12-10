@@ -115,6 +115,7 @@ final class AppContainer {
         try provisional.save(credential, for: account.id)
         let replacement = AccountProviderRuntime(account: account, vault: provisional, http: runtime.http, claudeSessions: claudeSessions)
         replacement.antigravityUsage = runtime.antigravityUsage
+        replacement.antigravityTerminalUsage = runtime.antigravityTerminalUsage
         replacement.isCheckingNewSignIn = true
         let snapshot: ProviderSnapshot
         do {

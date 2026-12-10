@@ -30,7 +30,9 @@ on the `tauri-legacy` branch. `main` ships via `.github/workflows/release.yml` (
 - Never leave a release in Draft, and never ship blank notes: the release-swift skill generates the
   changelog and verifies the published release after every cut.
 - The appcast URL in `script/release.sh` and the Sparkle key pair in the `SPARKLE_PUBLIC_KEY` and
-  `SPARKLE_PRIVATE_KEY` secrets identify the app to every installed copy. Never change them.
+  `SPARKLE_PRIVATE_KEY` secrets identify the app to every installed copy. Never change them. This
+  fork is the exception: its builds ship no feed at all, so an upstream release can never replace a
+  patched build (see `docs/fork.md`).
 
 ## Architecture
 
@@ -38,7 +40,9 @@ on the `tauri-legacy` branch. `main` ships via `.github/workflows/release.yml` (
   key-capable `NSPanel`.
 - `AccountStore` persists account metadata. `CredentialVault` stores credentials in the app's own
   Keychain service. For Antigravity, the official `agy` CLI manages sign-in in a separate private
-  profile per account. Keep only the profile identifier and account metadata in OpenUsage.
+  profile per account. Keep only the profile identifier and account metadata in OpenUsage. This
+  fork adds a terminal sign-in that runs the CLI's own existing sign-in on this Mac instead (no
+  profile folder, no credential handling; see `docs/fork.md`).
 - Users initiate all provider sign-ins from the popover's Accounts screen. Never discover credentials
   or accounts from other tools, and never read their files, Keychain items, SQLite databases, or
   environment variables.

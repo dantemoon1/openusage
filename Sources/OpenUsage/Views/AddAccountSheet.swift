@@ -175,7 +175,7 @@ private struct BrowserSignInStep: View {
 
     private var message: String {
         if provider == .antigravity {
-            return String(localized: "Sign in with Google in your browser, then paste the code or redirect URL here.")
+            return String(localized: "OpenUsage reads Antigravity limits through the Antigravity CLI signed in on this Mac. Run `agy` in Terminal and sign in there first if needed.")
         }
         let enterpriseDomain = flow.gitHubDomain?.saved
         return switch flow.prompt {

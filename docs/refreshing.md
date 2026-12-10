@@ -1,17 +1,14 @@
 # Refreshing
 
-OpenUsage refreshes most accounts every 5 minutes. There is no setting for the interval.
-
-[Antigravity](providers.md#antigravity) updates only at sign-in and on manual refresh, including
-**⌘R**. Launch and wake leave its last reading in place. If a signed-in account has no saved
-reading, choose **Refresh** to load it.
+OpenUsage refreshes every account every 5 minutes, including
+[Antigravity](providers.md#antigravity). There is no setting for the interval.
 
 ## When data updates
 
 | Trigger | What refreshes |
 | --- | --- |
 | Launch | Automatically refreshed accounts whose saved values are 5 minutes old or more |
-| Every 5 minutes | All except Antigravity. A pass missed during sleep runs on wake |
+| Every 5 minutes | Every account. A pass missed during sleep runs on wake |
 | Adding an account | That account |
 | **⌘R**, or clicking **Next update in …** | Every account, skipping the cache and the wait after a failure |
 | A provider's or an account's **Refresh** menu item | Its accounts, like ⌘R |

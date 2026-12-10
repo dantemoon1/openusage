@@ -74,7 +74,7 @@ openusage codex@1a2b3c4d   # one account, by its id
 | `plan` | The plan the provider reports. |
 | `fetchedAt` | When the app last fetched the account successfully. |
 | `expiresAt` | 10 minutes after `fetchedAt`, two refresh intervals. |
-| `stale` | `expiresAt` has passed. For Antigravity, refresh manually to update the reading. |
+| `stale` | `expiresAt` has passed. |
 
 Each resource is one value with a `unit`:
 

@@ -30,10 +30,18 @@ final class AccountStore {
         self.makeID = makeID
         self.removeProfile = removeProfile
         let stored = Self.load(from: defaults)
+        var repairedTerminal = false
         accounts = stored.accounts.map { account in
             var named = account
             if account.kind.formerName == nil || account.label.trimmed.isEmpty {
                 named.label = Self.name(account.label, for: account.kind)
+            }
+            // Accounts saved by the pre-rebase fork carry a `.cli` Keychain marker and no profile.
+            // Adopt the terminal profile for them so they keep reading instead of asking to sign in again.
+            if named.kind == .antigravity, named.antigravityProfile == nil,
+               (try? vault.load(named.id)) == .cli {
+                named.antigravityProfile = .terminal
+                repairedTerminal = true
             }
             return named
         }
@@ -47,6 +55,9 @@ final class AccountStore {
             }
         } ?? []
         let renamed = zip(stored.accounts, accounts).filter { $0.label != $1.label }
+        if repairedTerminal {
+            persist()
+        }
         if !renamed.isEmpty {
             AppLog.info(LogTag.auth("accounts"), "named \(renamed.map(\.1.cardID).joined(separator: ", ")), which had no name the dashboard shows")
             persist()
@@ -86,7 +97,7 @@ final class AccountStore {
         let profiles = accounts.compactMap { $0.antigravityProfile?.id }
         let counts = Dictionary(profiles.map { ($0, 1) }, uniquingKeysWith: +)
         for index in accounts.indices {
-            guard let id = accounts[index].antigravityProfile?.id, counts[id] != 1 else { continue }
+            guard let id = accounts[index].antigravityProfile?.id, id != AntigravityProfile.terminal.id, counts[id] != 1 else { continue }
             AppLog.error(LogTag.auth("antigravity"), "shared profile for \(accounts[index].cardID), please sign in again")
             accounts[index].antigravityProfile = nil
         }
@@ -99,6 +110,7 @@ final class AccountStore {
         if case .antigravity(let profile) = credential {
             account.antigravityProfile = profile
         } else {
+            if case .cli = credential, kind == .antigravity { account.antigravityProfile = .terminal }
             do {
                 try credentialVault.save(credential, for: account.id)
             } catch {
@@ -139,7 +151,15 @@ final class AccountStore {
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { return }
         let account = accounts[index]
         try checkForDuplicate(credential, kind: account.kind, organization: account.organization, excluding: id)
-        if case .antigravity(let profile) = credential {
+        if case .cli = credential {
+            if let profile = account.antigravityProfile, profile.id != AntigravityProfile.terminal.id {
+                try removeSignIn(for: account)
+            }
+            accounts[index].antigravityProfile = .terminal
+            try credentialVault.save(.cli, for: id)
+            persist()
+            didChange?()
+        } else if case .antigravity(let profile) = credential {
             if account.antigravityProfile?.id != profile.id { try removeSignIn(for: account) }
             accounts[index].antigravityProfile = profile
             persist()
@@ -150,7 +170,7 @@ final class AccountStore {
     }
 
     private func removeSignIn(for account: Account) throws {
-        if let profile = account.antigravityProfile {
+        if let profile = account.antigravityProfile, profile.id != AntigravityProfile.terminal.id {
             try removeProfile(profile.id)
         } else {
             try credentialVault.delete(account.id)
@@ -171,8 +191,9 @@ final class AccountStore {
     }
 
     func credential(for id: UUID) throws -> AccountCredential? {
-        if let account = accounts.first(where: { $0.id == id }), account.kind == .antigravity {
-            return account.antigravityProfile.map(AccountCredential.antigravity)
+        if let account = accounts.first(where: { $0.id == id }), account.kind == .antigravity,
+           let profile = account.antigravityProfile {
+            return profile.id == AntigravityProfile.terminal.id ? .cli : .antigravity(profile)
         }
         return try credentialVault.load(id)
     }

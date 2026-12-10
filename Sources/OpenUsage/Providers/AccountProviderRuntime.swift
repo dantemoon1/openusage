@@ -6,6 +6,8 @@ final class AccountProviderRuntime: ProviderRuntime {
     private(set) var vault: any CredentialVault
     let http: any HTTPClient
     var antigravityUsage: @Sendable (UUID) async throws -> Data = { try await AntigravityCLI().usage(profile: $0) }
+    /// The fork's terminal read, through the CLI sign-in the person already holds. See docs/fork.md.
+    var antigravityTerminalUsage: @Sendable () async throws -> Data = { try await AntigravityCLI().usageTerminal() }
     let now: () -> Date
     var planRead = SecondaryRead<String>()
     var planBodyRead = SecondaryRead<Data>()
@@ -127,9 +129,22 @@ final class AccountProviderRuntime: ProviderRuntime {
     }
 
     func loadCredential() async throws -> AccountCredential {
+        if account.kind == .antigravity, let profile = account.antigravityProfile {
+            return profile.id == AntigravityProfile.terminal.id ? .cli : .antigravity(profile)
+        }
+        // An Antigravity account with no profile falls through to the vault: the fork's `.cli` marker
+        // there, or a legacy OAuth sign-in the refresh below refuses with a sign-in-again prompt.
+        // Any failure to read that marker is a sign-in problem for this kind, not a provider error.
         if account.kind == .antigravity {
-            guard let profile = account.antigravityProfile else { throw refusedCredential }
-            return .antigravity(profile)
+            do {
+                let loaded = try await loadOffMainActor { [vault, account] in try vault.load(account.id) }
+                guard let credential = loaded else { throw refusedCredential }
+                return credential
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw refusedCredential
+            }
         }
         if let unsavedRenewal {
             await saveRenewal(unsavedRenewal)
@@ -311,9 +326,17 @@ final class AccountProviderRuntime: ProviderRuntime {
     }
 
     private func refreshAntigravity(_ credential: AccountCredential) async throws -> ProviderUsage {
-        guard case .antigravity(let profile) = credential else { throw refusedCredential }
         try Task.checkCancellation()
-        return try await AntigravityUsageMapper.map(antigravityUsage(profile.id))
+        switch credential {
+        case .cli:
+            return try await AntigravityUsageMapper.map(antigravityTerminalUsage())
+        case .antigravity(let profile) where profile.id == AntigravityProfile.terminal.id:
+            return try await AntigravityUsageMapper.map(antigravityTerminalUsage())
+        case .antigravity(let profile):
+            return try await AntigravityUsageMapper.map(antigravityUsage(profile.id))
+        default:
+            throw refusedCredential
+        }
     }
 
     private func refreshMuse(_ credential: AccountCredential) async throws -> ProviderUsage {
@@ -457,7 +480,11 @@ final class AccountProviderRuntime: ProviderRuntime {
     func readSnapshot(using credential: AccountCredential) async throws -> ProviderSnapshot {
         let usage = try await refresh(credential)
         var snapshot = ProviderSnapshot(provider: provider, plan: usage.plan, lines: usage.lines, notice: usage.notice)
-        if case .antigravity(let profile) = credential { snapshot.antigravityProfileID = profile.id }
+        if case .antigravity(let profile) = credential {
+            snapshot.antigravityProfileID = profile.id
+        } else if case .cli = credential {
+            snapshot.antigravityProfileID = AntigravityProfile.terminal.id
+        }
         snapshot.lineTitles = usage.lineTitles.isEmpty ? nil : usage.lineTitles
         if account.kind == .claude { snapshot.resetGrants = claudeResetGrants(claude.session) }
         HistoryRow.append(to: &snapshot, for: widgetDescriptors, in: usage.history)

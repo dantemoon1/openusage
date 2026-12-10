@@ -22,7 +22,9 @@ enum ProviderKind: String, Codable, CaseIterable, Sendable {
     case openrouter
     case zai
 
-    var refreshesAutomatically: Bool { self != .antigravity }
+    // Fork: Antigravity reads through Google's official CLI on the same schedule as every other
+    // provider. Upstream excludes it (manual refresh only, per Google's polling guidance); see docs/fork.md.
+    var refreshesAutomatically: Bool { true }
 
     var displayName: String {
         switch self {
@@ -160,18 +162,26 @@ struct OAuthTokens: Codable, Sendable, Equatable {
 struct AntigravityProfile: Codable, Hashable, Sendable {
     let id: UUID
     let email: String?
+
+    /// The fork's terminal sign-in: no private profile folder, the official CLI's own sign-in is used.
+    /// Stored in account metadata so snapshots and the sign-in check match it like any other profile.
+    static let terminal = AntigravityProfile(id: UUID(uuidString: "00000000-0000-4000-A000-0000000000A6")!, email: nil)
 }
 
 enum AccountCredential: Codable, Sendable, Equatable {
     case oauth(OAuthTokens)
     case apiKey(String)
     case antigravity(AntigravityProfile)
+    /// A marker, not a secret: usage is read by the official Antigravity CLI, which keeps its own
+    /// sign-in. One machine has one such CLI sign-in, so its identity is a constant.
+    case cli
 
     var signInIdentity: String? {
         switch self {
         case .oauth(let tokens): tokens.extras[OAuthTokens.identityKey]
         case .antigravity(let profile): profile.email?.lowercased()
         case .apiKey: nil
+        case .cli: "cli"
         }
     }
 

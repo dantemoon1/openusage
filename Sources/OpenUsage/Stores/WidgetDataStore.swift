@@ -338,9 +338,6 @@ final class WidgetDataStore {
     func stalenessHint(for providerID: String) -> String? {
         let date = now()
         let backoff = backoffs[providerID]
-        if backoff == nil, snapshots[providerID] == nil, providersByID[providerID]?.provider.antigravityProfileID != nil {
-            return String(localized: "Choose Refresh or press ⌘R.")
-        }
         if let backoff, backoff.providerAsked, date < backoff.retryAt {
             let name = providersByID[providerID]?.provider.displayName ?? String(localized: "The provider")
             return String(localized: "\(name) asked OpenUsage to wait. Retrying at \(Formatters.compactClock(backoff.retryAt, now: date)).")

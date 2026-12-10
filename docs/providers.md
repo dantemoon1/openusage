@@ -128,14 +128,16 @@ How the history is read:
 ## Antigravity
 
 - [Install Google's Antigravity CLI](https://antigravity.google/docs/cli/getting-started)
-  (`agy` 1.5.22 or later). OpenUsage checks `~/.local/bin`, `/opt/homebrew/bin`, and `/usr/local/bin`.
-- Choose **Antigravity** in Accounts, sign in with Google, and paste the code into OpenUsage.
-  If the browser stays closed, choose **Open Browser** or **Copy Link**.
-- Each account gets a private CLI profile. The CLI's `cli.log` link can stay in place between
-  refreshes. [Older accounts need to sign in again](accounts.md#sign-in-again).
-- OpenUsage runs `agy usage --json` at sign-in and when you refresh manually. Press **⌘R** or choose
-  **Refresh** on the account. The last reading stays visible between refreshes. See
-  [Google’s guidance on polling](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602).
+  (`agy` 1.5.22 or later), run it in Terminal, and sign in there first. OpenUsage looks in
+  `~/.local/bin`, the mise install links, `/opt/homebrew/bin`, `/usr/local/bin`, then `PATH`.
+- Choose **Antigravity** in Accounts. OpenUsage runs one `agy usage --json` read through that
+  sign-in to connect the account; there is nothing to paste. [Older accounts may need to sign in
+  again](accounts.md#sign-in-again). Accounts saved by upstream betas with a private CLI profile keep
+  reading through their profile.
+- OpenUsage runs `agy usage --json` on the same 5-minute schedule as every other provider. Press
+  **⌘R** or choose **Refresh** on the account to read sooner. (Upstream refreshes manually only,
+  following [Google’s guidance on polling](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602);
+  this fork deliberately reads on the schedule — see `docs/fork.md`.)
 - Gemini and Other (Claude and GPT) each have five-hour and weekly limits when reported. Argon Weekly appears
   only when Google reports a separate allowance. An unused window can have no reset time.
 

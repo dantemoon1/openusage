@@ -6,11 +6,26 @@ struct AntigravityCLI: Sendable {
     var root = URL.applicationSupportDirectory
         .appending(path: Bundle.main.bundleIdentifier ?? "com.robinebers.openusage.dev")
         .appending(path: "Antigravity")
-    var executable: URL? = [
-        FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/bin/agy"),
-        URL(filePath: "/opt/homebrew/bin/agy"),
-        URL(filePath: "/usr/local/bin/agy")
-    ].first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    var executable: URL? = AntigravityCLI.locateExecutable()
+    /// The environment a terminal read inherits. Overridable so tests can pass a scrubbed copy.
+    var environment: [String: String] = ProcessInfo.processInfo.environment
+
+    /// Where `agy` is found. A macOS GUI app's PATH holds only the system directories, so the
+    /// places a person actually installs the CLI are checked first, then PATH and mise installs.
+    static func locateExecutable() -> URL? {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        var candidates = [
+            home.appending(path: ".local/bin/agy"),
+            home.appending(path: ".local/share/mise/installs/antigravity-cli/global/agy"),
+            home.appending(path: ".local/share/mise/installs/antigravity-cli/latest/agy"),
+            URL(filePath: "/opt/homebrew/bin/agy"),
+            URL(filePath: "/usr/local/bin/agy")
+        ]
+        if let path = ProcessInfo.processInfo.environment["PATH"] {
+            candidates += path.split(separator: ":").map { URL(filePath: String($0)).appending(path: "agy") }
+        }
+        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
     var loginTimeout: Duration = .seconds(600)
 
     private static let install = ProviderError.unavailable("Install Antigravity CLI (agy) 1.5.22 or later, then try again.")
@@ -50,6 +65,12 @@ struct AntigravityCLI: Sendable {
         try await run(["usage", "--json"], profile: profile, timeout: .seconds(30))
     }
 
+    /// The fork's terminal read: `agy usage --json` under the person's own sign-in and home, the way
+    /// running it in Terminal would. The CLI owns authentication and the network request.
+    func usageTerminal() async throws -> Data {
+        try await run(["usage", "--json"], mode: .terminal, timeout: .seconds(30))
+    }
+
     func signIn(
         profile: UUID, prompt: @Sendable (LoginPrompt) async -> Void, pastedCode: AsyncStream<String>
     ) async throws -> Data {
@@ -64,22 +85,59 @@ struct AntigravityCLI: Sendable {
         )
     }
 
+    private enum Mode {
+        case profile(UUID)
+        case terminal
+    }
+
+    /// Auth variables that would switch `agy` away from the person's subscription sign-in. A terminal
+    /// read drops them; everything else, home included, is inherited as the GUI app received it.
+    static let terminalScrubbedKeys: Set<String> = [
+        "GEMINI_API_KEY", "GOOGLE_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "GOOGLE_CLOUD_PROJECT",
+        "GOOGLE_CLOUD_LOCATION", "GOOGLE_CLOUD_QUOTA_PROJECT", "GOOGLE_GENAI_USE_VERTEXAI",
+        "GCLOUD_PROJECT", "CLOUDSDK_CORE_PROJECT", "AGY_ACP_FORCE_FILE_STORAGE", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE"
+    ]
+
     private func run(
         _ arguments: [String], profile: UUID, timeout: Duration,
         pastedCode: AsyncStream<String>? = nil, prompt: @Sendable (LoginPrompt) async -> Void = { _ in }
     ) async throws -> Data {
+        try await execute(arguments, mode: .profile(profile), timeout: timeout, pastedCode: pastedCode, prompt: prompt)
+    }
+
+    private func run(
+        _ arguments: [String], mode: Mode, timeout: Duration,
+        pastedCode: AsyncStream<String>? = nil, prompt: @Sendable (LoginPrompt) async -> Void = { _ in }
+    ) async throws -> Data {
+        try await execute(arguments, mode: mode, timeout: timeout, pastedCode: pastedCode, prompt: prompt)
+    }
+
+    private func execute(
+        _ arguments: [String], mode: Mode, timeout: Duration,
+        pastedCode: AsyncStream<String>? = nil, prompt: @Sendable (LoginPrompt) async -> Void = { _ in }
+    ) async throws -> Data {
         try Task.checkCancellation()
         guard let executable else { throw Self.install }
-        let directory = home(profile)
+        let directory = switch mode {
+        case .profile(let profile): home(profile)
+        case .terminal: URL(filePath: environment["HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.path)
+        }
         let process = Process()
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = directory
-        // Both agy commands use HOME/.gemini/antigravity-cli. File storage keeps them out of the shared Keychain.
-        process.environment = [
-            "HOME": directory.path, "PATH": "/usr/bin:/bin",
-            "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
-        ]
+        process.environment = switch mode {
+        case .profile:
+            // Both agy commands use HOME/.gemini/antigravity-cli. File storage keeps them out of the shared Keychain.
+            [
+                "HOME": directory.path, "PATH": "/usr/bin:/bin",
+                "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1", "AGY_CLI_DISABLE_AUTO_UPDATE": "true"
+            ]
+        case .terminal:
+            // The person's own sign-in, with auth variables that would divert the CLI to an API key removed.
+            environment.filter { !Self.terminalScrubbedKeys.contains($0.key) }.merging(
+                ["AGY_CLI_DISABLE_AUTO_UPDATE": "true"], uniquingKeysWith: { _, new in new })
+        }
         let input = Pipe()
         let output = Pipe()
         let errors = Pipe()
@@ -92,7 +150,7 @@ struct AntigravityCLI: Sendable {
         guard fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1) == 0 else { throw Self.failed }
 
         try Self.running.withLock { running in
-            do { try checkHome(directory) } catch {
+            do { if case .profile = mode { try checkHome(directory) } } catch {
                 throw ProviderError.signInExpired(.antigravity)
             }
             do { try process.run() } catch { throw Self.install }

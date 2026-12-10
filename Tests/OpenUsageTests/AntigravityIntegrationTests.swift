@@ -41,8 +41,8 @@ final class AntigravityIntegrationTests: XCTestCase {
         return flow
     }
 
-    func testAddReadsOnceAndRelaunchAndScheduledPassesUseOnlyTheCache() async throws {
-        XCTAssertTrue(ProviderLoginCatalog.login(for: .antigravity, method: .oauth, organization: "", domain: .github) is AntigravityLogin)
+    func testAddReadsOnceAndRelaunchUsesCacheUntilForcedRefresh() async throws {
+        XCTAssertTrue(ProviderLoginCatalog.login(for: .antigravity, method: .oauth, organization: "", domain: .github) is AntigravityTerminalLogin)
         let defaults = isolatedDefaults()
         let vault = InMemoryCredentialVault()
         var removed: [UUID] = []
@@ -65,6 +65,8 @@ final class AntigravityIntegrationTests: XCTestCase {
         XCTAssertEqual(restored.accounts.first?.antigravityProfile, profile)
         XCTAssertTrue(try UsageReader.read(defaults, providerID: "antigravity").hasSnapshots)
         XCTAssertNotNil(relaunched.dataStore.snapshots[account.cardID])
+        // A fresh cached snapshot is used as-is, like every other provider; a forced pass reads again.
+        // Scheduled passes do reach Antigravity once the cache is stale or missing (covered below).
         await relaunched.dataStore.refreshAll()
         await relaunched.dataStore.refreshHourlyReads()
         XCTAssertEqual(reads.value, [profile.id])
@@ -74,7 +76,7 @@ final class AntigravityIntegrationTests: XCTestCase {
         XCTAssertEqual(removed, [profile.id])
     }
 
-    func testNoSnapshotRequestsManualRefreshAndOfflineFailureNeverRetries() async throws {
+    func testScheduledRefreshReadsAntigravityAndOfflineFailureRetriesWithBackoff() async throws {
         let defaults = isolatedDefaults()
         let accounts = AccountStore(defaults: defaults, vault: InMemoryCredentialVault())
         let profile = AntigravityProfile(id: UUID(), email: nil)
@@ -86,13 +88,14 @@ final class AntigravityIntegrationTests: XCTestCase {
             throw URLError(.notConnectedToInternet)
         }
         let store = WidgetDataStore.forTesting([runtime], defaults: defaults, offlineRetryDelays: [0, 0])
+        // One scheduled read plus the two offline retries the test store is configured with.
         await store.refreshAll()
-        XCTAssertEqual(reads.value, 0)
-        XCTAssertNil(store.problem(for: account.cardID))
-        XCTAssertTrue(store.stalenessHint(for: account.cardID)?.contains("Refresh") == true)
+        XCTAssertEqual(reads.value, 3)
+        XCTAssertNotNil(store.errorMessage(for: account.cardID))
+        // A forced pass reads again; the next scheduled pass is backed off.
         await store.refreshAll(force: true)
         await store.refreshAll()
-        XCTAssertEqual(reads.value, 1)
+        XCTAssertEqual(reads.value, 6)
         XCTAssertNotNil(store.errorMessage(for: account.cardID))
     }
 
@@ -131,6 +134,20 @@ final class AntigravityIntegrationTests: XCTestCase {
         XCTAssertNil(app.dataStore.problem(for: account.cardID))
         XCTAssertTrue(try UsageReader.read(defaults, providerID: account.cardID).hasSnapshots)
         vault.onLoad.value = nil
+        XCTAssertNil(try vault.load(account.id))
+    }
+
+    func testForkCLIAccountIsAdoptedAsTerminalProfile() throws {
+        let defaults = isolatedDefaults()
+        let vault = InMemoryCredentialVault()
+        let account = Account(kind: .antigravity, label: "dante@example.test")
+        try vault.save(.cli, for: account.id)
+        defaults.set(try JSONEncoder().encode([account]), forKey: AccountStore.storageKey)
+        let store = AccountStore(defaults: defaults, vault: vault)
+        XCTAssertEqual(store.accounts.first?.antigravityProfile, .terminal)
+        XCTAssertEqual(try store.credential(for: account.id), .cli)
+        XCTAssertThrowsError(try store.checkForDuplicate(.cli, kind: .antigravity, organization: nil))
+        try store.remove(account.id)
         XCTAssertNil(try vault.load(account.id))
     }
 

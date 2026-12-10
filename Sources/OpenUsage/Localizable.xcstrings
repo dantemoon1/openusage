@@ -711,6 +711,7 @@
       }
     },
     "Choose Refresh or press ⌘R." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {
@@ -2236,6 +2237,9 @@
         }
       }
     },
+    "OpenUsage reads Antigravity limits through the Antigravity CLI signed in on this Mac. Run `agy` in Terminal and sign in there first if needed." : {
+
+    },
     "OpenUsage tracks however many accounts you'd like to monitor. Just add them and they'll show right up, even multiple of the same provider!" : {
       "localizations" : {
         "zh-Hans" : {
@@ -3097,6 +3101,7 @@
       }
     },
     "Sign in with Google in your browser, then paste the code or redirect URL here." : {
+      "extractionState" : "stale",
       "localizations" : {
         "zh-Hans" : {
           "stringUnit" : {

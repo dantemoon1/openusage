@@ -272,6 +272,39 @@ final class AntigravityCLITests: XCTestCase {
         XCTAssertEqual(Set(try fm.contentsOfDirectory(atPath: cli.root.path)), [saved.uuidString, unrelated.uuidString])
     }
 
+    func testTerminalLoginReadsThroughCLIAndReturnsMarker() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "AntigravityTerminalTest-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        addTeardownBlock { try FileManager.default.removeItem(at: directory) }
+        let capture = directory.appending(path: "capture.txt")
+        let executable = directory.appending(path: "agy")
+        let script = """
+        #!/bin/sh
+        set -eu
+        [ "$*" = 'usage --json' ]
+        printf 'api=%s force=%s update=%s home=%s\n' "${GEMINI_API_KEY:-}" "${AGY_CLI_FORCE_FILE_TOKEN_STORAGE:-}" "${AGY_CLI_DISABLE_AUTO_UPDATE:-}" "$HOME" > '\(capture.path)'
+        echo '{"status":"SUCCESS"}'
+        """
+        try script.write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        var cli = AntigravityCLI(root: directory.appending(path: "Profiles"), executable: executable)
+        cli.environment = [
+            "HOME": directory.path, "PATH": "/usr/bin:/bin",
+            "GEMINI_API_KEY": "secret-key", "AGY_CLI_FORCE_FILE_TOKEN_STORAGE": "1"
+        ]
+        let result = try await AntigravityTerminalLogin(cli: cli).login(
+            prompt: { _ in XCTFail("terminal login never prompts") },
+            pastedCode: AsyncStream { $0.finish() }
+        )
+        XCTAssertEqual(result.label, ProviderKind.antigravity.displayName)
+        guard case .cli = result.credential else { return XCTFail("Expected the CLI marker") }
+        let captured = try String(contentsOf: capture, encoding: .utf8)
+        XCTAssertTrue(captured.contains("api= force="), captured)
+        XCTAssertTrue(captured.contains("update=true"), captured)
+        XCTAssertTrue(captured.contains("home=\(directory.path)"), captured)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: cli.root.path), "terminal sign-in creates no profile folder")
+    }
+
     func testRemovalStopsAnActiveReadAndLaterReadsCannotRecreateTheProfile() async throws {
         let cli = try fixture("touch running; exec sleep 30")
         let profile = UUID()
