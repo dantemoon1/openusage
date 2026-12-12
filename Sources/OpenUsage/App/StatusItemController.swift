@@ -103,7 +103,7 @@ final class StatusItemController: NSObject {
     private let statusItem: NSStatusItem
     private var stripGate = StripGate()
     private var priorityTick: Task<Void, Never>?
-    private var stripWidth: CGFloat = 0
+    private var stripWidthGate = StripWidthGate()
     private var placementTask: Task<Void, Never>?
     private let panel: MenuBarPanel
     private let heightController: PanelHeightController
@@ -196,19 +196,19 @@ final class StatusItemController: NSObject {
         }
         center.addObserver(self, selector: #selector(schedulePlacement(_:)),
                            name: NSApplication.didChangeScreenParametersNotification, object: nil)
-        stripWidth = availableStripWidth
+        stripWidthGate.reset(to: availableStripWidth)
     }
 
     // AppKit resizes the button and moves it in separate steps. Measuring between them can
     // make the strip alternate between two widths. Only accept a settled position.
     @objc private func schedulePlacement(_ notification: Notification) {
+        let screenChanged = notification.name == NSApplication.didChangeScreenParametersNotification
+            || notification.name == NSWindow.didChangeScreenNotification
         placementTask?.cancel()
         placementTask = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(180)) } catch { return }
             guard let self else { return }
-            let width = availableStripWidth
-            guard width != stripWidth else { return }
-            stripWidth = width
+            guard stripWidthGate.accept(availableStripWidth, screenChanged: screenChanged) != nil else { return }
             showStrip()
         }
     }
@@ -218,6 +218,39 @@ final class StatusItemController: NSObject {
         return MenuBarStripLayout.availableWidth(
             rightEdge: window.frame.maxX, screen: screen.frame, rightOfNotch: screen.auxiliaryTopRightArea
         )
+    }
+
+    /// The width the readings may use, against the width last rendered.
+    ///
+    /// A placement measure is only room the bar has right now, and the bar's answer depends on our own
+    /// width: a strip too wide for the space right of the notch is pushed into the overflow, where the
+    /// same measure reads as less room. Accepting that smaller measure shrinks the strip until it fits
+    /// the bar again, flips it wide, and bounces between the two forever. So a placement may grow the
+    /// strip or keep it, but never shrink it below what it renders now; the overflow keeps the wide
+    /// strip, steady. A screen change is new geometry and resets the width outright.
+    struct StripWidthGate {
+        private(set) var width: CGFloat
+        private(set) var renderedWidth: CGFloat = 0
+
+        init(width: CGFloat = 0) {
+            self.width = width
+        }
+
+        mutating func reset(to newWidth: CGFloat) {
+            width = newWidth
+        }
+
+        mutating func recordRendered(_ renderedWidth: CGFloat) {
+            self.renderedWidth = renderedWidth
+        }
+
+        /// The width to use next, or nil when the placement changes nothing.
+        mutating func accept(_ candidate: CGFloat, screenChanged: Bool) -> CGFloat? {
+            guard candidate != width else { return nil }
+            guard screenChanged || candidate >= renderedWidth else { return nil }
+            width = candidate
+            return candidate
+        }
     }
 
     /// Shows a strip only when its content changed: setting even an identical image costs a full
@@ -259,10 +292,14 @@ final class StatusItemController: NSObject {
 
     private func showStrip() {
         let items = container.hideFromScreenShare.isConcealing ? [] : container.dataStore.menuBarItems(using: container.layout)
-        let content = MenuBarContent(items: items, updateAvailable: updater.availableUpdateVersion != nil, availableWidth: stripWidth)
+        let content = MenuBarContent(items: items, updateAvailable: updater.availableUpdateVersion != nil, availableWidth: stripWidthGate.width)
+        var renderedWidth: CGFloat?
         stripGate.show(content) { content in
-            statusItem.button?.image = MenuBarStripRenderer.image(for: content) ?? MenuBarStripRenderer.appIcon
+            let image = MenuBarStripRenderer.image(for: content) ?? MenuBarStripRenderer.appIcon
+            statusItem.button?.image = image
+            renderedWidth = image.size.width
         }
+        if let renderedWidth { stripWidthGate.recordRendered(renderedWidth) }
     }
 
     @objc private func statusButtonClicked() {

@@ -111,6 +111,7 @@ are:
 - `Sources/OpenUsage/Stores/AccountStore.swift` (terminal adoption and credential routing),
   `WidgetDataStore.swift` (staleness hint)
 - `Sources/OpenUsage/App/AppContainer.swift`, `Services/DeviceProviderLogins.swift`
+- `Sources/OpenUsage/App/StatusItemController.swift` (the strip-width gate below)
 - `Sources/OpenUsage/Views/AddAccountSheet.swift`, `AccountDetailView.swift`
 - `AGENTS.md` fork exceptions, `docs/fork.md` and the fork wording in `docs/providers.md`,
   `docs/refreshing.md`, `docs/accounts.md`, `docs/architecture.md`, `docs/cli.md`
@@ -128,5 +129,8 @@ are:
 - Each read starts the CLI, which is why automatic reads are never faster than the app's 5-minute
   interval and only one read runs at a time.
 - A CLIProxyAPI hub cannot mirror an Antigravity login: the read happens on this Mac, not through the hub.
+- A menu-bar strip wider than the space right of the notch stays in the `»` overflow instead of shrinking
+  to fit: measuring the room it has there feeds back on itself and made the item bounce between the
+  overflow and the bar. The width resets on a screen change, and relaunching re-measures it.
 - The build is signed but not notarized. Installed locally it launches normally; a copy that arrives by
   download or AirDrop will need a right-click **Open** the first time.
