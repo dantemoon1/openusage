@@ -23,6 +23,21 @@ final class MenuBarStripGateTests: XCTestCase {
         XCTAssertEqual(shown, [makeContent(value: "42%"), narrow])
     }
 
+    /// A placement measured differently in the bar and in the overflow must not re-set the image when
+    /// the columns it packs into are the same: every reset relayouts the bar and moves this item,
+    /// which is the next measurement — the bounce.
+    func testAvailableWidthThatKeepsTheSameColumnsDoesNotRefreshTheStrip() {
+        var shown: [MenuBarContent] = []
+        var gate = StatusItemController.StripGate()
+        var narrower = makeContent(value: "42%")
+        narrower.availableWidth = 300
+
+        gate.show(makeContent(value: "42%"), using: { shown.append($0) })
+        gate.show(narrower, using: { shown.append($0) })
+
+        XCTAssertEqual(shown.count, 1)
+    }
+
     func testPlacementMayGrowTheStrip() {
         var gate = StatusItemController.StripWidthGate(width: 200)
         gate.recordRendered(180)

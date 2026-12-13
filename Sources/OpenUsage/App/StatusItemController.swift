@@ -255,12 +255,29 @@ final class StatusItemController: NSObject {
 
     /// Shows a strip only when its content changed: setting even an identical image costs a full
     /// status-item redraw through WindowServer on macOS 26+.
+    @MainActor
     struct StripGate {
-        private var shown: MenuBarContent?
+        /// What the strip renders: its readings and the columns they pack into. The available width
+        /// itself is not part of it — a placement can measure different room without changing the
+        /// columns (the rendered strip is narrower than the room), and re-setting the button's image
+        /// for an identical strip still costs a WindowServer relayout of the whole bar. In the
+        /// overflow that relayout moves this item, the move measures new room, and the bar bounces.
+        private struct Signature: Equatable {
+            var items: [MenuBarContent.Item]
+            var updateAvailable: Bool
+            var columnWidths: [CGFloat]
+        }
+
+        private var shown: Signature?
 
         mutating func show(_ content: MenuBarContent, using show: (MenuBarContent) -> Void) {
-            guard content != shown else { return }
-            shown = content
+            let signature = Signature(
+                items: content.items,
+                updateAvailable: content.updateAvailable,
+                columnWidths: MenuBarStripLayout.columns(for: content).map(\.totalWidth)
+            )
+            guard signature != shown else { return }
+            shown = signature
             show(content)
         }
     }
