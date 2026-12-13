@@ -53,6 +53,7 @@ final class MenuBarStripGateTests: XCTestCase {
         gate.recordRendered(340)
 
         XCTAssertNil(gate.accept(180, screenChanged: false))
+        XCTAssertNil(gate.accept(320, screenChanged: false), "a measure between the trimmed image and the columns' width still truncates a column and loops")
         XCTAssertEqual(gate.width, 400)
         XCTAssertEqual(gate.accept(360, screenChanged: false), 360, "room down to the rendered width is still accepted")
     }
