@@ -6,32 +6,28 @@ struct AntigravityCLI: Sendable {
     var root = URL.applicationSupportDirectory
         .appending(path: Bundle.main.bundleIdentifier ?? "com.robinebers.openusage.dev")
         .appending(path: "Antigravity")
-    var executable: URL? = AntigravityCLI.locateExecutable()
+    var executable = Self.findExecutable()
     /// The environment a terminal read inherits. Overridable so tests can pass a scrubbed copy.
     var environment: [String: String] = ProcessInfo.processInfo.environment
-
-    /// Where `agy` is found. A macOS GUI app's PATH holds only the system directories, so the
-    /// places a person actually installs the CLI are checked first, then PATH and mise installs.
-    static func locateExecutable() -> URL? {
-        let home = FileManager.default.homeDirectoryForCurrentUser
-        var candidates = [
-            home.appending(path: ".local/bin/agy"),
-            home.appending(path: ".local/share/mise/installs/antigravity-cli/global/agy"),
-            home.appending(path: ".local/share/mise/installs/antigravity-cli/latest/agy"),
-            URL(filePath: "/opt/homebrew/bin/agy"),
-            URL(filePath: "/usr/local/bin/agy")
-        ]
-        if let path = ProcessInfo.processInfo.environment["PATH"] {
-            candidates += path.split(separator: ":").map { URL(filePath: String($0)).appending(path: "agy") }
-        }
-        return candidates.first { FileManager.default.isExecutableFile(atPath: $0.path) }
-    }
     var loginTimeout: Duration = .seconds(600)
 
     private static let install = ProviderError.unavailable("Install Antigravity CLI (agy) 1.5.22 or later, then try again.")
     private static let failed = ProviderError.unavailable("Antigravity CLI couldn’t complete the request. Try again.")
     private static let timedOut = ProviderError.unavailable("Antigravity CLI timed out. Try again.")
     private static let running = Mutex<[URL: [Process]]>([:])
+
+    static func findExecutable(
+        home: URL = FileManager.default.homeDirectoryForCurrentUser, systemRoot: URL = URL(filePath: "/")
+    ) -> URL? {
+        let mise = home.appending(path: ".local/share/mise/installs/antigravity-cli")
+        return [
+            home.appending(path: ".local/bin/agy"),
+            systemRoot.appending(path: "opt/homebrew/bin/agy"),
+            systemRoot.appending(path: "usr/local/bin/agy"),
+            mise.appending(path: "global/agy"),
+            mise.appending(path: "latest/agy")
+        ].first { FileManager.default.isExecutableFile(atPath: $0.path) }
+    }
 
     func create(profile: UUID) throws {
         do {
@@ -153,6 +149,8 @@ struct AntigravityCLI: Sendable {
             do { if case .profile = mode { try checkHome(directory) } } catch {
                 throw ProviderError.signInExpired(.antigravity)
             }
+            // Another run in this profile may be about to link cli.log to a log pruning would delete.
+            if running[directory] == nil { pruneLogs(directory) }
             do { try process.run() } catch { throw Self.install }
             running[directory, default: []].append(process)
         }

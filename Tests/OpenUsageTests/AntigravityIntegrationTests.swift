@@ -76,7 +76,7 @@ final class AntigravityIntegrationTests: XCTestCase {
         XCTAssertEqual(removed, [profile.id])
     }
 
-    func testScheduledRefreshReadsAntigravityAndOfflineFailureRetriesWithBackoff() async throws {
+    func testAnOfflineFailureRetriesAutomaticallyAndIsNotRetriedDuringBackoff() async throws {
         let defaults = isolatedDefaults()
         let accounts = AccountStore(defaults: defaults, vault: InMemoryCredentialVault())
         let profile = AntigravityProfile(id: UUID(), email: nil)
@@ -90,13 +90,10 @@ final class AntigravityIntegrationTests: XCTestCase {
         let store = WidgetDataStore.forTesting([runtime], defaults: defaults, offlineRetryDelays: [0, 0])
         // One scheduled read plus the two offline retries the test store is configured with.
         await store.refreshAll()
-        XCTAssertEqual(reads.value, 3)
+        XCTAssertEqual(reads.value, 3, "the first read and its two offline retries")
         XCTAssertNotNil(store.errorMessage(for: account.cardID))
-        // A forced pass reads again; the next scheduled pass is backed off.
-        await store.refreshAll(force: true)
         await store.refreshAll()
-        XCTAssertEqual(reads.value, 6)
-        XCTAssertNotNil(store.errorMessage(for: account.cardID))
+        XCTAssertEqual(reads.value, 3, "the failure's backoff holds the next pass")
     }
 
     func testLegacyRequiresSignInAndKeepsItsPlaceWithoutUsingOldTokensOrReadings() async throws {

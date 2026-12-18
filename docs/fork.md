@@ -4,12 +4,13 @@ A personal fork of [OpenUsage](https://github.com/robinebers/openusage). Upstrea
 Antigravity provider in [#1751](https://github.com/robinebers/openusage/pull/1751) because it read
 Google's internal quota endpoint with the user's OAuth token, then restored Antigravity in
 [#1767](https://github.com/robinebers/openusage/pull/1767) (0.8.2 betas, December 2026) reading
-Google's official `agy usage --json` instead. This fork is rebased onto that restored provider and
-keeps two deliberate differences from upstream, below.
+Google's official `agy usage --json` instead. This fork sits on upstream and keeps one deliberate
+difference from it, below.
 
 - Fork: `https://github.com/dantemoon1/openusage`
-- Branch: `antigravity-cli` (rebased onto upstream `main` on 2026-12-10, including #1763 Grok Build,
-  #1775 menu-bar customisation, #1776 deduplication refactor, #1778, #1780, #1782 and #1787)
+- Branch: `antigravity-cli` (rebased onto upstream `main` on 2026-12-10; merged up to upstream `main`
+  on 2026-12-18, including #1796 menu-bar crowding, #1805 mise, #1808 security, #1809 Antigravity
+  automatic refresh, #1810 pause-account and #1806 `--refresh`)
 - Remotes: `origin` = the fork, `upstream` = `https://github.com/robinebers/openusage.git`
 
 ## What this fork changes, and what it never does
@@ -18,8 +19,8 @@ keeps two deliberate differences from upstream, below.
 |---|---|
 | Run `agy usage --json` (Antigravity CLI 1.5.22 or newer) | Call a Google quota endpoint |
 | Map every quota window it prints, including Argon Weekly when reported | Handle, refresh, store or log an Antigravity token |
-| Refresh Antigravity on the normal 5-minute schedule, like every other provider | Spoof an Antigravity client or user agent |
-| Connect new accounts through the `agy` sign-in already on this Mac (a `.cli` marker) | Start a model or spend quota to read usage |
+| Connect new accounts through the `agy` sign-in already on this Mac (a `.cli` marker) | Spoof an Antigravity client or user agent |
+| Refresh Antigravity on the normal 5-minute schedule, like every other provider | Start a model or spend quota to read usage |
 | Keep reading upstream-beta accounts saved with a private CLI profile | Read the CLI's files, Keychain items or databases |
 
 Google's [terms](https://antigravity.google/terms) allow running the unmodified Antigravity harness
@@ -28,22 +29,19 @@ entitlements or credentials (such as OAuth tokens) directly in third-party softw
 this fork stay on the allowed side: the CLI owns authentication and the network request, and OpenUsage
 only maps what it prints.
 
-### The two differences from upstream
+### The one difference from upstream: terminal sign-in
 
-1. **Automatic refresh.** Upstream excluded Antigravity from scheduled refresh (`refreshesAutomatically`)
-   and reads only at sign-in and on manual refresh, following Google's
-   [polling guidance](https://github.com/google-antigravity/antigravity-cli/issues/2053#issuecomment-7276575602)
-   — each `agy` run triggers a live backend quota refresh and Google publishes no safe polling interval.
-   This fork reads on the same 5-minute schedule as every other provider (the choice T3 Code also made).
-   Each read cold-starts the 254 MB `agy` runtime (about 2 seconds and 200 MB on an Apple-silicon Mac),
-   so the schedule is a deliberate trade-off, documented here rather than hidden.
-2. **Terminal sign-in.** Upstream gives each Google account a private CLI profile and signs in through
-   `agy acp --login` with a pasted code. This fork instead runs one `agy usage --json` through the
-   sign-in the person already holds in Terminal — nothing to paste, no browser to drive, and no token
-   file is read or copied. The account stores a `.cli` marker (and the terminal profile sentinel in its
-   metadata); one Mac has one terminal sign-in, so only one such account can be added. Accounts saved by
-   upstream betas with a private profile keep working unchanged; signing one in again moves it to the
-   terminal sign-in and deletes its profile folder.
+Upstream gives each Google account a private CLI profile and signs in through `agy acp --login` with a
+pasted code. This fork instead runs one `agy usage --json` through the sign-in the person already holds
+in Terminal — nothing to paste, no browser to drive, and no token file is read or copied. The account
+stores a `.cli` marker (and the terminal profile sentinel in its metadata); one Mac has one terminal
+sign-in, so only one such account can be added. Accounts saved by upstream betas with a private profile
+keep working unchanged; signing one in again moves it to the terminal sign-in and deletes its profile
+folder.
+
+Earlier fork differences were dropped once upstream caught up: **automatic refresh** is upstream's
+since #1809 (the fork's `refreshesAutomatically` override is gone), and the **menu-bar strip gate**
+is replaced by upstream's #1796 fix for crowded bars.
 
 Accounts saved by the pre-rebase fork (a `.cli` Keychain marker and no profile in metadata) are adopted
 automatically at launch and keep reading. Accounts still holding a legacy Google OAuth sign-in from
@@ -104,18 +102,16 @@ the branch, stops on conflicts, then runs `swift build`, `script/test_quiet.sh` 
 The fork's delta from upstream is deliberately small. When a merge conflicts, the files this fork owns
 are:
 
-- `Sources/OpenUsage/Models/Account.swift` (`refreshesAutomatically`, the `.cli` credential, the terminal profile)
-- `Sources/OpenUsage/Providers/Antigravity/AntigravityCLI.swift` (terminal mode, env scrub, locator) and
+- `Sources/OpenUsage/Models/Account.swift` (the `.cli` credential and the terminal profile sentinel)
+- `Sources/OpenUsage/Providers/Antigravity/AntigravityCLI.swift` (terminal mode, env scrub) and
   `AntigravityTerminalLogin.swift`
 - `Sources/OpenUsage/Providers/AccountProviderRuntime.swift` (terminal usage, credential routing)
-- `Sources/OpenUsage/Stores/AccountStore.swift` (terminal adoption and credential routing),
-  `WidgetDataStore.swift` (staleness hint)
+- `Sources/OpenUsage/Stores/AccountStore.swift` (terminal adoption and credential routing)
 - `Sources/OpenUsage/App/AppContainer.swift`, `Services/DeviceProviderLogins.swift`
-- `Sources/OpenUsage/App/StatusItemController.swift` (the strip-width gate below)
-- `Sources/OpenUsage/Views/AddAccountSheet.swift`, `AccountDetailView.swift`
+- `Sources/OpenUsage/Views/AddAccountSheet.swift`
 - `AGENTS.md` fork exceptions, `docs/fork.md` and the fork wording in `docs/providers.md`,
-  `docs/refreshing.md`, `docs/accounts.md`, `docs/architecture.md`, `docs/cli.md`
-- `Tests/OpenUsageTests/Antigravity*.swift`
+  `docs/accounts.md`, `docs/architecture.md`
+- `Tests/OpenUsageTests/AntigravityCLITests.swift`, `AntigravityIntegrationTests.swift`
 - `script/fork/` and this page
 
 ## Known limits
@@ -129,8 +125,5 @@ are:
 - Each read starts the CLI, which is why automatic reads are never faster than the app's 5-minute
   interval and only one read runs at a time.
 - A CLIProxyAPI hub cannot mirror an Antigravity login: the read happens on this Mac, not through the hub.
-- A menu-bar strip wider than the space right of the notch stays in the `»` overflow instead of shrinking
-  to fit: measuring the room it has there feeds back on itself and made the item bounce between the
-  overflow and the bar. The width resets on a screen change, and relaunching re-measures it.
 - The build is signed but not notarized. Installed locally it launches normally; a copy that arrives by
   download or AirDrop will need a right-click **Open** the first time.
