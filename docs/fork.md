@@ -125,5 +125,7 @@ are:
 - Each read starts the CLI, which is why automatic reads are never faster than the app's 5-minute
   interval and only one read runs at a time.
 - A CLIProxyAPI hub cannot mirror an Antigravity login: the read happens on this Mac, not through the hub.
+- A terminal read does not prune the CLI's logs: older `~/.gemini/antigravity-cli/log/cli-*.log` files
+  stay. Upstream's #1809 cleanup runs only for its private-profile accounts.
 - The build is signed but not notarized. Installed locally it launches normally; a copy that arrives by
   download or AirDrop will need a right-click **Open** the first time.

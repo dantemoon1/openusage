@@ -136,7 +136,8 @@ How the history is read:
   `agy usage --json` read through that sign-in; there is nothing to paste. Accounts saved by upstream
   betas with a private CLI profile keep reading through their profile.
 - OpenUsage runs `agy usage --json` at sign-in, every 5 minutes, and on **⌘R**. The last reading
-  stays visible between refreshes. It deletes the CLI's older logs before each run.
+  stays visible between refreshes. For private-profile accounts it deletes the CLI's older logs before
+  each run; a terminal account's own `agy` logs are left untouched.
 - Gemini and Other (Claude and GPT) each have five-hour and weekly limits when reported. Argon Weekly appears
   only when Google reports a separate allowance. An unused window can have no reset time.
 

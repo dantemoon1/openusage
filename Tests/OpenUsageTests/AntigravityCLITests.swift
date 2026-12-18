@@ -390,6 +390,32 @@ final class AntigravityCLITests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: cli.root.path), "terminal sign-in creates no profile folder")
     }
 
+    /// A terminal read runs in the person's own home. Their agy log history is theirs: no pruning.
+    func testTerminalReadLeavesThePersonsOwnCLILogsAlone() async throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: "AntigravityTerminalLogs-\(UUID().uuidString)")
+        let log = home.appending(path: ".gemini/antigravity-cli/log")
+        try FileManager.default.createDirectory(at: log, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: home) }
+        try Data().write(to: log.appending(path: "cli-20261208_115600.log"))
+        try Data().write(to: log.appending(path: "cli-20261208_115601.log"))
+        try FileManager.default.createSymbolicLink(
+            atPath: home.appending(path: ".gemini/antigravity-cli/cli.log").path,
+            withDestinationPath: "log/cli-20261208_115601.log"
+        )
+        let executable = home.appending(path: "agy")
+        try "#!/bin/sh\necho '{}'\n".write(to: executable, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: executable.path)
+        var cli = AntigravityCLI(root: home.appending(path: "Profiles"), executable: executable)
+        cli.environment = ["HOME": home.path, "PATH": "/usr/bin:/bin"]
+
+        _ = try await cli.usageTerminal()
+        _ = try await cli.usageTerminal()
+
+        let names = try FileManager.default.contentsOfDirectory(atPath: log.path).sorted()
+        XCTAssertEqual(names, ["cli-20261208_115600.log", "cli-20261208_115601.log"],
+                       "a terminal read must not prune the person's own agy logs")
+    }
+
     func testRemovalStopsAnActiveReadAndLaterReadsCannotRecreateTheProfile() async throws {
         let cli = try fixture("touch running; exec sleep 30")
         let profile = UUID()

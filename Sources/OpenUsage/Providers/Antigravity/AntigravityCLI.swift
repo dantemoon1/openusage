@@ -150,7 +150,9 @@ struct AntigravityCLI: Sendable {
                 throw ProviderError.signInExpired(.antigravity)
             }
             // Another run in this profile may be about to link cli.log to a log pruning would delete.
-            if running[directory] == nil { pruneLogs(directory) }
+            // Only the private profiles this app created are pruned. A terminal read runs in the
+            // person's own ~/.gemini/antigravity-cli folder; their older CLI logs are left alone.
+            if case .profile = mode, running[directory] == nil { pruneLogs(directory) }
             do { try process.run() } catch { throw Self.install }
             running[directory, default: []].append(process)
         }
